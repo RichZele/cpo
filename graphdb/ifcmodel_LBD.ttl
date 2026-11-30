@@ -9083,7 +9083,7 @@ ifcdata:space_0BTBFw6f90Nfh9rP1dlXr2 a ifc:IfcSpace,
     props:lightingZoneName "Unit A LightingZoneName" ;
     props:limit_Offset 2.6e+00 ;
     props:loadCapacity "LoadCapacity" ;
-    props:name "Living Room" ;
+    props:name "Classroom" ;
     props:number "A102" ;
     props:occupancyZoneName "Unit A OccupancyZoneName" ;
     props:omniClass_Table_13_Category "13-51 24: Living Spaces" ;
@@ -9572,7 +9572,7 @@ ifcdata:space_0BTBFw6f90Nfh9rP1dl_CZ a ifc:IfcSpace,
     props:lightingZoneName "Unit B LightingZoneName" ;
     props:limit_Offset 2.6e+00 ;
     props:loadCapacity "LoadCapacity" ;
-    props:name "Living Room" ;
+    props:name "Classroom" ;
     props:number "B102" ;
     props:occupancyZoneName "Unit B OccupancyZoneName" ;
     props:omniClass_Table_13_Category "13-51 24: Living Spaces" ;

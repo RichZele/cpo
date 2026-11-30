@@ -15,6 +15,9 @@ __pycache__/
 *.dyn
 # except the course notebooks, which students open in Colab from here
 !notebooks/*.ipynb
+# except the Dynamo graph and its scripts, which students open from here
+!dynamo/*.dyn
+!dynamo/*.py
 
 # LaTeX sources and build files
 *.tex

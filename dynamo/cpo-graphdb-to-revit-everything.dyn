@@ -1,0 +1,822 @@
+{
+  "Uuid": "014595b6-b44d-465d-94b7-614cba8a2706",
+  "IsCustomNode": false,
+  "Description": "",
+  "Name": "cpo-graphdb-to-revit-everything",
+  "ElementResolver": {
+    "ResolutionMap": {}
+  },
+  "Inputs": [],
+  "Outputs": [],
+  "Nodes": [
+    {
+      "ConcreteType": "CoreNodeModels.Input.StringInput, CoreNodeModels",
+      "Id": "0c97c5b00b3e4f119b381679f432319a",
+      "NodeType": "StringInputNode",
+      "Inputs": [],
+      "Outputs": [
+        {
+          "Id": "e658b363c3e746cb8ac7eda7c3f5dd6e",
+          "Name": "",
+          "Description": "String",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Creates a string",
+      "InputValue": "https://jthkg2.hj.se/repositories/TwinPass_Implementation"
+    },
+    {
+      "ConcreteType": "PythonNodeModels.PythonNode, PythonNodeModels",
+      "Code": "# TADS23 Lecture 9 \u00b7 Back to Revit \u00b7 Node 1: get everything from GraphDB\r\n# Dynamo Python Script node (CPython3, Dynamo for Revit 2024). Nothing in it is about lighting.\r\n#\r\n# It downloads every statement in your GraphDB repository (also those that GraphDB inferred),\r\n# and makes one record for every thing that has an IFC GlobalId (props:globalIdIfcRoot):\r\n# the rooms, doors, windows, luminaires ... of your Revit model, exported through IFCtoLBD.\r\n# A record holds all properties of the thing, and follows links up to three steps, so that\r\n# product data and requirements come along:\r\n#     hasProductType.hasLuminousFlux                 4231\r\n#     hasLightingRequirement.hasRequiredIlluminance  500\r\n# A link to a measured value (qudt:numericValue) gives the number itself.\r\n#\r\n# Inputs:  IN[0] SPARQL endpoint, e.g. https://<server>/repositories/<repository>\r\n#          IN[1] user name, IN[2] password: optional, only if the repository needs a login\r\n# Output:  OUT[0] the column names, each with the number of things that have a value\r\n#          OUT[1] the whole table, as text (JSON); give it to node 2, \"Pick\"\r\n\r\nimport json, urllib.request, urllib.parse\r\n\r\nendpoint = IN[0]\r\nuser = IN[1] if len(IN) > 1 else ''\r\npassword = IN[2] if len(IN) > 2 else ''\r\nDEPTH = 3                                    # how many links to follow from a thing\r\n\r\n# 1 \u00b7 Download: one query for all statements, the answer as SPARQL JSON\r\nheaders = {'Accept': 'application/sparql-results+json'}\r\nif user:\r\n    server = endpoint.split('/repositories/')[0]\r\n    login = urllib.request.Request(server + '/rest/login', method='POST',\r\n                                   data=json.dumps({'username': user, 'password': password}).encode('utf-8'),\r\n                                   headers={'Content-Type': 'application/json'})\r\n    headers['Authorization'] = urllib.request.urlopen(login, timeout=30).headers['Authorization']\r\nurl = endpoint + '?' + urllib.parse.urlencode({'query': 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }'})\r\nrows = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120)\r\n                  .read().decode('utf-8'))['results']['bindings']\r\n\r\ndef local(iri):\r\n    \"\"\"The short name of an IRI: https://w3id.org/cpo#hasArea -> hasArea\"\"\"\r\n    return iri.replace('#', '/').rstrip('/').split('/')[-1]\r\n\r\n# 2 \u00b7 Index: for every subject, its (property, object) pairs\r\nout = {}\r\nfor r in rows:\r\n    s = (r['s']['type'], r['s']['value'])\r\n    o = (r['o']['type'], r['o']['value'])\r\n    out.setdefault(s, set()).add((r['p']['value'], o))\r\n\r\ndef literal(node, name):\r\n    \"\"\"The value of a property of a node, if it is a literal, e.g. numericValue or label.\"\"\"\r\n    for p, o in out.get(node, ()):\r\n        if local(p) == name and o[0] == 'literal':\r\n            return o[1]\r\n\r\ngid = {}                                     # node -> its IFC GlobalId\r\nfor node in out:\r\n    g = literal(node, 'globalIdIfcRoot')\r\n    if g:\r\n        gid[node] = g\r\n\r\n# 3 \u00b7 Flatten: one record per thing with a GlobalId\r\ndef add(record, key, value):\r\n    record.setdefault(key, set()).add(value)\r\n\r\ndef flatten(node, prefix, depth, record, seen):\r\n    for p, o in out.get(node, ()):\r\n        name = local(p)\r\n        key = prefix + name\r\n        if name == 'type':                   # the classes of the thing itself, not of what it links to\r\n            if not prefix:\r\n                add(record, 'type', local(o[1]))\r\n            continue\r\n        if o[0] == 'literal':\r\n            add(record, key, o[1])\r\n        elif o in gid:                       # a link to another element or room: its GlobalId\r\n            add(record, key, gid[o])\r\n        elif literal(o, 'numericValue') is not None:\r\n            add(record, key, literal(o, 'numericValue'))\r\n        else:                                # a product type, a requirement ...: its label, then follow it\r\n            add(record, key, literal(o, 'label') or local(o[1]))\r\n            if depth < DEPTH and o not in seen and o in out:\r\n                flatten(o, key + '.', depth + 1, record, seen | {o})\r\n\r\ntable = {}\r\nfor node, g in gid.items():\r\n    record = {}\r\n    flatten(node, '', 1, record, {node})\r\n    table[g] = {k: '; '.join(sorted(v)) for k, v in record.items()}\r\n\r\ncounts = {}\r\nfor record in table.values():\r\n    for k in record:\r\n        counts[k] = counts.get(k, 0) + 1\r\ncolumns = ['{}  ({})'.format(k, counts[k]) for k in sorted(counts, key=str.lower)]\r\n\r\nOUT = [['{} statements, {} things with a GlobalId, {} columns'.format(len(rows), len(table), len(counts))] + columns,\r\n       json.dumps(table)]\r\n",
+      "Engine": "CPython3",
+      "EngineName": "CPython3",
+      "VariableInputPorts": true,
+      "Id": "48d6e3802c9c4bbb8078ed95745a57ad",
+      "NodeType": "PythonScriptNode",
+      "Inputs": [
+        {
+          "Id": "f11d443d7159422d801e6455ace1bf23",
+          "Name": "IN[0]",
+          "Description": "Input #0",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "6032869d99fc4b919d41ae2930ad94d8",
+          "Name": "OUT",
+          "Description": "Result of the python script",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Runs an embedded Python script."
+    },
+    {
+      "ConcreteType": "Dynamo.Graph.Nodes.CodeBlockNodeModel, DynamoCore",
+      "NodeType": "CodeBlockNode",
+      "Code": "t[0];",
+      "Id": "ea878f3636a048da96e79c4f1a25f4fa",
+      "Inputs": [
+        {
+          "Id": "db86b599f0dd4793ac0371b4f2f95867",
+          "Name": "t",
+          "Description": "t",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "6d4ccb0cafb54ae5a33bb2d62786589d",
+          "Name": "",
+          "Description": "Value of expression at line 1",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Allows for DesignScript code to be authored directly"
+    },
+    {
+      "ConcreteType": "CoreNodeModels.Watch, CoreNodeModels",
+      "WatchWidth": 420.0,
+      "WatchHeight": 300.0,
+      "Id": "15a481d71c2c4d629169549b702158bf",
+      "NodeType": "ExtensionNode",
+      "Inputs": [
+        {
+          "Id": "9a77ee364703489c9ff231801382b6e1",
+          "Name": "",
+          "Description": "Node to show output from",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "69b535f44bf64b59abe18bd76c186de4",
+          "Name": "",
+          "Description": "Node output",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Visualizes a node's output"
+    },
+    {
+      "ConcreteType": "CoreNodeModels.Input.StringInput, CoreNodeModels",
+      "Id": "ed4c1b411ba34e21b440ad93ab70710a",
+      "NodeType": "StringInputNode",
+      "Inputs": [],
+      "Outputs": [
+        {
+          "Id": "61925d09cccb4db7a20e29331b2df960",
+          "Name": "",
+          "Description": "String",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Creates a string",
+      "InputValue": "hasCalculatedIlluminance"
+    },
+    {
+      "ConcreteType": "PythonNodeModels.PythonNode, PythonNodeModels",
+      "Code": "# TADS23 Lecture 9 \u00b7 Back to Revit \u00b7 Node 2: pick a column and find the Revit elements\r\n# Dynamo Python Script node (CPython3, Dynamo for Revit 2024).\r\n#\r\n# Inputs:  IN[0] the output of node 1 (Get everything from GraphDB)\r\n#          IN[1] a column name, as listed by node 1, e.g. lightingStatus or hasCalculatedIlluminance\r\n#                (the end of a name is enough when it is unique: hasLuminousFlux)\r\n# Output:  OUT[0] the Revit elements that have a value in that column\r\n#          OUT[1] their values: numbers where all values are numbers, otherwise text\r\n#          OUT[2] for each element a position between 0 and 1, for Color Range:\r\n#                 numbers from the lowest (0) to the highest (1); text in alphabetical order\r\n#\r\n# Matching: the IFC GlobalId in the graph is compared with the GlobalId the IFC exporter gives\r\n# each Revit element. A room that does not match is matched by its number (props:number).\r\n\r\nimport clr, json\r\nclr.AddReference('RevitAPI')\r\nfrom Autodesk.Revit.DB import *\r\nclr.AddReference('RevitServices')\r\nfrom RevitServices.Persistence import DocumentManager\r\nfrom RevitServices.Transactions import TransactionManager\r\nclr.AddReference('RevitNodes')\r\nimport Revit\r\nclr.ImportExtensions(Revit.Elements)\r\n\r\ntable = json.loads(IN[0][1])\r\nwanted = str(IN[1]).strip()\r\n\r\n# 1 \u00b7 The column\r\nnames = set(k for record in table.values() for k in record)\r\nif wanted in names:\r\n    column = wanted\r\nelse:\r\n    ends = sorted(n for n in names if n.endswith('.' + wanted) or n.lower() == wanted.lower())\r\n    if len(ends) == 1:\r\n        column = ends[0]\r\n    else:\r\n        near = sorted(n for n in names if wanted.lower() in n.lower())[:15]\r\n        raise Exception('No single column \"{}\". Columns with that text: {}'.format(wanted, ', '.join(near) or 'none'))\r\n\r\n# 2 \u00b7 The Revit elements, by the IFC GlobalId of the exporter\r\nCHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$'\r\ndef ifc_guid(guid):\r\n    \"\"\"A .NET Guid as a 22-character IFC GlobalId.\"\"\"\r\n    n = int(str(guid).replace('-', ''), 16)\r\n    s = ''\r\n    for i in range(22):\r\n        s = CHARS[n % 64] + s\r\n        n //= 64\r\n    return s\r\n\r\ndoc = DocumentManager.Instance.CurrentDBDocument\r\nby_gid, rooms_by_number = {}, {}\r\nfor e in FilteredElementCollector(doc).WhereElementIsNotElementType():\r\n    if e.Category is None:\r\n        continue\r\n    p = e.get_Parameter(BuiltInParameter.IFC_GUID)    # set when exported with \"store the IFC GUID\"\r\n    g = p.AsString() if p is not None and p.HasValue else None\r\n    try:\r\n        by_gid[g or ifc_guid(ExportUtils.GetExportId(doc, e.Id))] = e\r\n    except Exception:\r\n        pass\r\n    if e.Category.Id.IntegerValue == int(BuiltInCategory.OST_Rooms):\r\n        rooms_by_number[e.get_Parameter(BuiltInParameter.ROOM_NUMBER).AsString()] = e\r\n\r\nfound = []                                            # (element, value)\r\nfor g, record in table.items():\r\n    if column not in record or record[column] == '':\r\n        continue\r\n    e = by_gid.get(g) or rooms_by_number.get(record.get('number'))\r\n    if e is not None:\r\n        found.append((e, record[column]))\r\n\r\n# 3 \u00b7 Values: numbers if they all are, and a position 0..1 for colours\r\ndef number(v):\r\n    try:\r\n        return float(v)\r\n    except ValueError:\r\n        return None\r\nvalues = [v for e, v in found]\r\nif values and all(number(v) is not None for v in values):\r\n    values = [number(v) for v in values]\r\n    lo, hi = min(values), max(values)\r\n    positions = [0.5 if hi == lo else (v - lo) / (hi - lo) for v in values]\r\nelse:\r\n    kinds = sorted(set(values))\r\n    positions = [0.5 if len(kinds) == 1 else kinds.index(v) / (len(kinds) - 1) for v in values]\r\n\r\n# rooms are coloured through their interior fill: switch it on in the active view\r\nif any(e.Category.Id.IntegerValue == int(BuiltInCategory.OST_Rooms) for e, v in found):\r\n    view = doc.ActiveView\r\n    for sc in Category.GetCategory(doc, BuiltInCategory.OST_Rooms).SubCategories:\r\n        if sc.Name == 'Interior Fill' and view.CanCategoryBeHidden(sc.Id) and view.GetCategoryHidden(sc.Id):\r\n            TransactionManager.Instance.EnsureInTransaction(doc)\r\n            view.SetCategoryHidden(sc.Id, False)\r\n            TransactionManager.Instance.TransactionTaskDone()\r\n\r\nOUT = [[e.ToDSType(True) for e, v in found], values, positions]\r\n",
+      "Engine": "CPython3",
+      "EngineName": "CPython3",
+      "VariableInputPorts": true,
+      "Id": "7147147df227477aaf8c457666d12191",
+      "NodeType": "PythonScriptNode",
+      "Inputs": [
+        {
+          "Id": "8aa8a5e3aab041d488cb3e4869204a78",
+          "Name": "IN[0]",
+          "Description": "Input #0",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        },
+        {
+          "Id": "61bbe4a07ab3457282ec17f95bb649a8",
+          "Name": "IN[1]",
+          "Description": "Input #1",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "a7ff40f5fb214a1b977dd385beb097a5",
+          "Name": "OUT",
+          "Description": "Result of the python script",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Runs an embedded Python script."
+    },
+    {
+      "ConcreteType": "Dynamo.Graph.Nodes.CodeBlockNodeModel, DynamoCore",
+      "NodeType": "CodeBlockNode",
+      "Code": "t[0];\nt[1];\nt[2];",
+      "Id": "ab24db6d637543c6b2e09436546c2854",
+      "Inputs": [
+        {
+          "Id": "081d14ddae2b4f7cbbbbc3c10ea0b88c",
+          "Name": "t",
+          "Description": "t",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "0f803895f4434f359218a0f9e719fbcf",
+          "Name": "",
+          "Description": "Value of expression at line 1",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        },
+        {
+          "Id": "f71749ff9d0e46fda72dcb2c4c106499",
+          "Name": "",
+          "Description": "Value of expression at line 2",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        },
+        {
+          "Id": "10ce994968b942d5aa6aaadad4dfc2ba",
+          "Name": "",
+          "Description": "Value of expression at line 3",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Allows for DesignScript code to be authored directly"
+    },
+    {
+      "ConcreteType": "CoreNodeModels.Watch, CoreNodeModels",
+      "WatchWidth": 420.0,
+      "WatchHeight": 300.0,
+      "Id": "4968ed969b28438d95efa3eea646e2ee",
+      "NodeType": "ExtensionNode",
+      "Inputs": [
+        {
+          "Id": "3ff7b6e1c648412ab27a6f124f13a661",
+          "Name": "",
+          "Description": "Node to show output from",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "0a69697dacf1421897bb552b5575b445",
+          "Name": "",
+          "Description": "Node output",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Visualizes a node's output"
+    },
+    {
+      "ConcreteType": "CoreNodeModels.Input.ColorPalette, CoreNodeModels",
+      "InputValue": {
+        "R": 215,
+        "G": 48,
+        "B": 39,
+        "A": 255
+      },
+      "NodeType": "ColorInputNode",
+      "Id": "9a40fddc2cb94c4c9c2d02eb011973c6",
+      "Inputs": [],
+      "Outputs": [
+        {
+          "Id": "e79b029e886d4eeda06b97ea3f4f95b1",
+          "Name": "Color",
+          "Description": "Selected Color.",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Select a Color from the palette"
+    },
+    {
+      "ConcreteType": "CoreNodeModels.Input.ColorPalette, CoreNodeModels",
+      "InputValue": {
+        "R": 26,
+        "G": 152,
+        "B": 80,
+        "A": 255
+      },
+      "NodeType": "ColorInputNode",
+      "Id": "fbf321bb6e2b439ba88d9576cfcb2cd9",
+      "Inputs": [],
+      "Outputs": [
+        {
+          "Id": "270f3964e13a498bb740c409767b6c63",
+          "Name": "Color",
+          "Description": "Selected Color.",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Select a Color from the palette"
+    },
+    {
+      "ConcreteType": "CoreNodeModels.CreateList, CoreNodeModels",
+      "VariableInputPorts": true,
+      "NodeType": "ExtensionNode",
+      "Id": "b81233d087474bafb10b3144c89834fb",
+      "Inputs": [
+        {
+          "Id": "f834f18e9672401392236cd868b0d748",
+          "Name": "item0",
+          "Description": "Item Index #0",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        },
+        {
+          "Id": "28a03653344b4ff590ac63ce86c23b0e",
+          "Name": "item1",
+          "Description": "Item Index #1",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "585bf7810fdc4d51985f34cdfdf62a47",
+          "Name": "list",
+          "Description": "A list (type: var[]..[])",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Makes a new list from the given inputs"
+    },
+    {
+      "ConcreteType": "Dynamo.Graph.Nodes.CodeBlockNodeModel, DynamoCore",
+      "NodeType": "CodeBlockNode",
+      "Code": "[0,1];",
+      "Id": "279fa0c856c948fa976a3c5c2f68d99b",
+      "Inputs": [],
+      "Outputs": [
+        {
+          "Id": "6e1ffac9e753418db7c74d8144584968",
+          "Name": "",
+          "Description": "Value of expression at line 1",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Allows for DesignScript code to be authored directly"
+    },
+    {
+      "ConcreteType": "CoreNodeModels.ColorRange, CoreNodeModels",
+      "NodeType": "ExtensionNode",
+      "Id": "d70aa73fb774424d80150df0097d573d",
+      "Inputs": [
+        {
+          "Id": "e4a56dd582904661848b8eb91f8cf4a1",
+          "Name": "colors",
+          "Description": "List of colors to include in the range",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        },
+        {
+          "Id": "4d7a468d1a5c452898aa2d0eb37f939d",
+          "Name": "indices",
+          "Description": "List of values between 0.0 and 1.0 which position the input colors along the range",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        },
+        {
+          "Id": "d81b52d335394248bb3ec79017486bc9",
+          "Name": "value",
+          "Description": "List of values between 0.0 and 1.0. These values define the colors that are picked along the color range to create the color list.",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "47b67537f38c4be9a172fcb778174973",
+          "Name": "color",
+          "Description": "Selected colors",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Disabled",
+      "Description": "Returns a color given a color range"
+    },
+    {
+      "ConcreteType": "Dynamo.Graph.Nodes.ZeroTouch.DSFunction, DynamoCore",
+      "NodeType": "FunctionNode",
+      "FunctionSignature": "Revit.Elements.Element.OverrideColorInView@DSCore.Color",
+      "Id": "5bbac8b8d37f4bdc8418865302bf41b8",
+      "Inputs": [
+        {
+          "Id": "722bae7cc24342fc869ddceefbe298a3",
+          "Name": "element",
+          "Description": "Revit.Elements.Element",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        },
+        {
+          "Id": "4df047e210fc44e99ed56c8ae8f17e85",
+          "Name": "color",
+          "Description": "The color to apply to a solid fill on the element.\n\nColor",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Outputs": [
+        {
+          "Id": "ebc4537106bc412090c66f1d0ba1c8fa",
+          "Name": "Element",
+          "Description": "Element",
+          "UsingDefaultValue": false,
+          "Level": 2,
+          "UseLevels": false,
+          "KeepListStructure": false
+        }
+      ],
+      "Replication": "Longest",
+      "Description": "Override the element's color in the active view.\n\nElement.OverrideColorInView (color: Color): Element"
+    }
+  ],
+  "Connectors": [
+    {
+      "Start": "e658b363c3e746cb8ac7eda7c3f5dd6e",
+      "End": "f11d443d7159422d801e6455ace1bf23",
+      "Id": "1cd7e39e97ba4b3cbb3db787e8649006",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "6032869d99fc4b919d41ae2930ad94d8",
+      "End": "db86b599f0dd4793ac0371b4f2f95867",
+      "Id": "baf5f3d40a674176a45f65df93c604ad",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "6d4ccb0cafb54ae5a33bb2d62786589d",
+      "End": "9a77ee364703489c9ff231801382b6e1",
+      "Id": "189e04f4b4844f6fb7475d10d3e75499",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "6032869d99fc4b919d41ae2930ad94d8",
+      "End": "8aa8a5e3aab041d488cb3e4869204a78",
+      "Id": "9a5aa5a2434c4ec192832a306311fba8",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "61925d09cccb4db7a20e29331b2df960",
+      "End": "61bbe4a07ab3457282ec17f95bb649a8",
+      "Id": "570947642b1147759666b81182c47d49",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "a7ff40f5fb214a1b977dd385beb097a5",
+      "End": "081d14ddae2b4f7cbbbbc3c10ea0b88c",
+      "Id": "5e12cdd261914154824ee26848502fe2",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "f71749ff9d0e46fda72dcb2c4c106499",
+      "End": "3ff7b6e1c648412ab27a6f124f13a661",
+      "Id": "a3f58c420b29425ab7e240b6d5bbe195",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "e79b029e886d4eeda06b97ea3f4f95b1",
+      "End": "f834f18e9672401392236cd868b0d748",
+      "Id": "d0ad469180d440e6a6b1857a8b361664",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "270f3964e13a498bb740c409767b6c63",
+      "End": "28a03653344b4ff590ac63ce86c23b0e",
+      "Id": "78c1b5f61c8f490ebcdaadff4f86da55",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "585bf7810fdc4d51985f34cdfdf62a47",
+      "End": "e4a56dd582904661848b8eb91f8cf4a1",
+      "Id": "0009596c49874b8db3a5e7d34dadff3c",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "6e1ffac9e753418db7c74d8144584968",
+      "End": "4d7a468d1a5c452898aa2d0eb37f939d",
+      "Id": "1460a5fed18b44028160ef6cd9751652",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "10ce994968b942d5aa6aaadad4dfc2ba",
+      "End": "d81b52d335394248bb3ec79017486bc9",
+      "Id": "a634b3e939e14122ac218626b6899827",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "0f803895f4434f359218a0f9e719fbcf",
+      "End": "722bae7cc24342fc869ddceefbe298a3",
+      "Id": "e3cde3e263bd430aa08166c970dfbd35",
+      "IsHidden": "False"
+    },
+    {
+      "Start": "47b67537f38c4be9a172fcb778174973",
+      "End": "4df047e210fc44e99ed56c8ae8f17e85",
+      "Id": "db28e277cadf470ca35c88abd705f9f7",
+      "IsHidden": "False"
+    }
+  ],
+  "Dependencies": [],
+  "NodeLibraryDependencies": [],
+  "Thumbnail": "",
+  "GraphDocumentationURL": null,
+  "ExtensionWorkspaceData": [
+    {
+      "ExtensionGuid": "28992e1d-abb9-417f-8b1b-05e053bee670",
+      "Name": "Properties",
+      "Version": "2.19",
+      "Data": {}
+    },
+    {
+      "ExtensionGuid": "DFBD9CC0-DB40-457A-939E-8C8555555A9D",
+      "Name": "Generative Design",
+      "Version": "6.1",
+      "Data": {}
+    }
+  ],
+  "Author": "",
+  "Linting": {
+    "activeLinter": "None",
+    "activeLinterId": "7b75fb44-43fd-4631-a878-29f4d5d8399a",
+    "warningCount": 0,
+    "errorCount": 0
+  },
+  "Bindings": [],
+  "View": {
+    "Dynamo": {
+      "ScaleFactor": 1.0,
+      "HasRunWithoutCrash": true,
+      "IsVisibleInDynamoLibrary": true,
+      "Version": "2.19.3.6394",
+      "RunType": "Manual",
+      "RunPeriod": "1000"
+    },
+    "Camera": {
+      "Name": "_Background Preview",
+      "EyeX": -17.0,
+      "EyeY": 24.0,
+      "EyeZ": 50.0,
+      "LookX": 12.0,
+      "LookY": -13.0,
+      "LookZ": -58.0,
+      "UpX": 0.0,
+      "UpY": 1.0,
+      "UpZ": 0.0
+    },
+    "ConnectorPins": [],
+    "NodeViews": [
+      {
+        "Id": "0c97c5b00b3e4f119b381679f432319a",
+        "Name": "GraphDB endpoint",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 0,
+        "Y": 0
+      },
+      {
+        "Id": "48d6e3802c9c4bbb8078ed95745a57ad",
+        "Name": "1 \u00b7 Get everything from GraphDB",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 520,
+        "Y": 0
+      },
+      {
+        "Id": "ea878f3636a048da96e79c4f1a25f4fa",
+        "Name": "Code Block",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 900,
+        "Y": -160
+      },
+      {
+        "Id": "15a481d71c2c4d629169549b702158bf",
+        "Name": "Columns: what came back",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1100,
+        "Y": -260
+      },
+      {
+        "Id": "ed4c1b411ba34e21b440ad93ab70710a",
+        "Name": "Column: type a name from the list",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 520,
+        "Y": 260
+      },
+      {
+        "Id": "7147147df227477aaf8c457666d12191",
+        "Name": "2 \u00b7 Pick a column",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1100,
+        "Y": 180
+      },
+      {
+        "Id": "ab24db6d637543c6b2e09436546c2854",
+        "Name": "Code Block",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1450,
+        "Y": 180
+      },
+      {
+        "Id": "4968ed969b28438d95efa3eea646e2ee",
+        "Name": "Values",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1750,
+        "Y": -60
+      },
+      {
+        "Id": "9a40fddc2cb94c4c9c2d02eb011973c6",
+        "Name": "Low / first",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1450,
+        "Y": 420
+      },
+      {
+        "Id": "fbf321bb6e2b439ba88d9576cfcb2cd9",
+        "Name": "High / last",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1450,
+        "Y": 560
+      },
+      {
+        "Id": "b81233d087474bafb10b3144c89834fb",
+        "Name": "List Create",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1700,
+        "Y": 460
+      },
+      {
+        "Id": "279fa0c856c948fa976a3c5c2f68d99b",
+        "Name": "Code Block",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1700,
+        "Y": 620
+      },
+      {
+        "Id": "d70aa73fb774424d80150df0097d573d",
+        "Name": "Color Range",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 1950,
+        "Y": 420
+      },
+      {
+        "Id": "5bbac8b8d37f4bdc8418865302bf41b8",
+        "Name": "Element.OverrideColorInView",
+        "IsSetAsInput": false,
+        "IsSetAsOutput": false,
+        "Excluded": false,
+        "ShowGeometry": true,
+        "X": 2250,
+        "Y": 260
+      }
+    ],
+    "Annotations": [
+      {
+        "Id": "c1f46afbf5694b33b95279ba58a960a0",
+        "Title": "Step 1 \u00b7 Python: everything in GraphDB, one record per thing with an IFC GlobalId. Nothing here is about lighting.",
+        "DescriptionText": "",
+        "IsExpanded": true,
+        "WidthAdjustment": 0.0,
+        "HeightAdjustment": 0.0,
+        "Nodes": [
+          "0c97c5b00b3e4f119b381679f432319a",
+          "48d6e3802c9c4bbb8078ed95745a57ad",
+          "ea878f3636a048da96e79c4f1a25f4fa",
+          "15a481d71c2c4d629169549b702158bf"
+        ],
+        "HasNestedGroups": false,
+        "Left": 0,
+        "Top": 0,
+        "Width": 0,
+        "Height": 0,
+        "FontSize": 24.0,
+        "GroupStyleId": "00000000-0000-0000-0000-000000000000",
+        "InitialTop": 0,
+        "InitialHeight": 0,
+        "TextblockHeight": 0,
+        "Background": "#FFB5D5E5"
+      },
+      {
+        "Id": "e9ab5467be16409683ea0e517a807485",
+        "Title": "Step 2 \u00b7 Python: type a column name; get the Revit elements and their values.",
+        "DescriptionText": "",
+        "IsExpanded": true,
+        "WidthAdjustment": 0.0,
+        "HeightAdjustment": 0.0,
+        "Nodes": [
+          "ed4c1b411ba34e21b440ad93ab70710a",
+          "7147147df227477aaf8c457666d12191",
+          "ab24db6d637543c6b2e09436546c2854"
+        ],
+        "HasNestedGroups": false,
+        "Left": 0,
+        "Top": 0,
+        "Width": 0,
+        "Height": 0,
+        "FontSize": 24.0,
+        "GroupStyleId": "00000000-0000-0000-0000-000000000000",
+        "InitialTop": 0,
+        "InitialHeight": 0,
+        "TextblockHeight": 0,
+        "Background": "#FFC1D676"
+      },
+      {
+        "Id": "0cf3ef6730a5442d958678a3ae8c71a5",
+        "Title": "Step 3 \u00b7 your analysis, with ordinary Dynamo nodes. Example: colour the elements in the active view, low red, high green. Replace or extend it.",
+        "DescriptionText": "",
+        "IsExpanded": true,
+        "WidthAdjustment": 0.0,
+        "HeightAdjustment": 0.0,
+        "Nodes": [
+          "4968ed969b28438d95efa3eea646e2ee",
+          "9a40fddc2cb94c4c9c2d02eb011973c6",
+          "fbf321bb6e2b439ba88d9576cfcb2cd9",
+          "b81233d087474bafb10b3144c89834fb",
+          "279fa0c856c948fa976a3c5c2f68d99b",
+          "d70aa73fb774424d80150df0097d573d",
+          "5bbac8b8d37f4bdc8418865302bf41b8"
+        ],
+        "HasNestedGroups": false,
+        "Left": 0,
+        "Top": 0,
+        "Width": 0,
+        "Height": 0,
+        "FontSize": 24.0,
+        "GroupStyleId": "00000000-0000-0000-0000-000000000000",
+        "InitialTop": 0,
+        "InitialHeight": 0,
+        "TextblockHeight": 0,
+        "Background": "#FFFFC999"
+      }
+    ],
+    "X": 381.60303096025063,
+    "Y": 55.869198470601816,
+    "Zoom": 0.7042258785842905
+  }
+}
