@@ -74,7 +74,7 @@ WHERE {
 }
 
 # ═══════════════════════════════════════════════════════════════
-# L9-3 · CQ1: which classrooms are below the required illuminance?
+# L9-3 · CQ7: which classrooms are below the required illuminance?
 # ═══════════════════════════════════════════════════════════════
 PREFIX cpo:  <https://w3id.org/cpo#>
 PREFIX qudt: <http://qudt.org/schema/qudt/>
@@ -90,7 +90,7 @@ WHERE {
 ORDER BY ?calculated
 
 # ═══════════════════════════════════════════════════════════════
-# L9-4 · CQ3: which catalogue types make a failing classroom compliant,
+# L9-4 · After CQ7: which catalogue types make a failing classroom compliant,
 #        with the same number of luminaires? And at what power?
 #        W/m2 = lighting power density: installed power per floor area.
 # ═══════════════════════════════════════════════════════════════
