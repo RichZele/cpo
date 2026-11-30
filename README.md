@@ -50,9 +50,9 @@ ABID-Mo starts from a use case: lighting in a school building project (Lecture 4
 | `dynamo/` | Lecture 9: from GraphDB back to Revit. A Dynamo graph (`cpo-graphdb-to-revit-everything.dyn`) that brings everything in your GraphDB repository into Dynamo, one row per element with an IFC GlobalId; you pick a column and do your own analysis in Revit with ordinary Dynamo nodes. Its README describes the three steps. |
 | `doc/` | Reference documentation (HTML), made with WIDOCO: one website per ontology, with every class and property and a WebVOWL diagram. Browsers that open `https://w3id.org/cpo` are sent here. |
 | `module-docs-pdf/` | Design documentation (PDF), module by module, in the MODL layout: one PDF per module with its module card, Graffoo diagram, summary, axioms in description logic, explanations and competency questions. Its README lists each PDF with its ontology IRI. |
-| `paper/` | The CPO paper, the worked example written with the course's report template, as a PDF: [cpo-paper.pdf](paper/cpo-paper.pdf). It goes as far as the course has reached, Lecture 8; the Discussion and the Conclusions follow later. |
+| `paper/` | The CPO paper, the worked example written with the course's report template, as a PDF: [cpo-paper.pdf](paper/cpo-paper.pdf). It covers the whole course, Lectures 4 to 9: the ontology and the six steps of the information delivery cycle, with the Discussion and the Conclusions. |
 
-Every ontology and the school data are available as Turtle (`.ttl`), RDF/XML (`.owl`), JSON-LD (`.jsonld`) and N-Triples (`.nt`). The Turtle files are laid out for reading: one statement per line. The files of Lectures 6 to 8, in `queries/`, `classification/`, `loin/`, `shapes/`, `rules/` and `notebooks/`, are the files used in class, in Turtle, SPARQL, a spreadsheet and a Colab notebook. Everything for the lectures is here; Canvas holds only the quizzes.
+Every ontology and the school data are available as Turtle (`.ttl`), RDF/XML (`.owl`), JSON-LD (`.jsonld`) and N-Triples (`.nt`). The Turtle files are laid out for reading: one statement per line. The files of Lectures 6 to 9, in `queries/`, `classification/`, `loin/`, `shapes/`, `rules/`, `notebooks/` and `dynamo/`, are the files used in class, in Turtle, SPARQL, a spreadsheet, Colab notebooks and a Dynamo graph. Everything for the lectures is here; Canvas holds only the quizzes.
 
 To use it in Protégé, open the merged ontology with File > Open from URL, `https://richzele.github.io/cpo/ontology/cpo-merged.ttl`: every module and BOT in one file. To work with the modules as separate files, download the repository and open `ontology/cpo.ttl`; `catalog-v001.xml` beside it resolves each import, BOT included, to its local file. To see the ontology with the example data, open `data/cpo-school-data.ttl` the same way.
 
@@ -74,8 +74,9 @@ After the ontology, the course runs the information delivery cycle on it:
 | 6 | 5 · Answers | The ontology, the school data and the duplex graph in GraphDB, each in its own named graph; the competency questions as SPARQL queries; one update that links the two (`queries/`) |
 | 7 | 2 · Classification; 3 · Requirements | The spaces and luminaire types classified with Uniclass and IEC 81346-2, as SKOS (`classification/`); the level of information need for classroom lighting (`shapes/README.md`) |
 | 8 | 3 · Requirements; 4 · Rules | The LOIN as SHACL shapes, the graph validated with pySHACL and fixed at the source (`shapes/`); two SWRL rules run in Protégé (`rules/`); one condition, an efficacy below 110 lm/W, as a SPARQL query, a SHACL-SPARQL constraint, a SHACL rule and SWRL with Pellet (`notebooks/cpo-lecture8-rules.ipynb`) |
+| 9 | 5 · Answers; 6 · Back to Revit | The lumen method as a SPARQL rule, which answers CQ7: three of four classrooms below 500 lx (`queries/cpo-deliver-queries.rq`, `notebooks/cpo-lecture9-deliver.ipynb`); everything in the graph brought into Revit with Dynamo, where A102 shows in red; the designer changes its luminaire type, and the checks run again (`dynamo/`) |
 
-Lecture 9 follows: the illuminance of each classroom calculated with the lumen method (CQ7), and the result back in Revit.
+The whole example is written up as a paper with the course's report template: [paper/cpo-paper.pdf](paper/cpo-paper.pdf).
 
 ### Modeling notes
 

@@ -301,14 +301,14 @@ footer p { margin: 0 0 6px; }
   <section id="cycle">
     <div class="wrap">
       <h2>The information delivery cycle</h2>
-      <p class="sub">After the ontology, the course runs the cycle on it: the duplex model from Revit becomes a graph (Lecture 5), the competency questions are answered in GraphDB (Lecture 6), the spaces and luminaire types are classified and the level of information need is written (Lecture 7), and the graph is validated with SHACL and extended with SWRL rules (Lecture 8).</p>
+      <p class="sub">After the ontology, the course runs the cycle on it: the duplex model from Revit becomes a graph (Lecture 5), the competency questions are answered in GraphDB (Lecture 6), the spaces and luminaire types are classified and the level of information need is written (Lecture 7), the graph is validated with SHACL and extended with rules (Lecture 8), and a SPARQL rule computes the illuminance of each classroom, which Dynamo brings back to Revit, where the designer acts and the checks run again (Lecture 9).</p>
       <div class="grid two">
       <article class="card">
         <div class="card-body">
           <p class="eyebrow">Lecture 6 · cycle step 5 · ABID-Mo step 11</p>
           <h3>Queries</h3>
-          <p>The competency questions CQ1 to CQ6 as SPARQL, run on the ontology, the school data and the duplex graph, each in its own named graph; and one update that links a luminaire made by hand to a room from the IFC model.</p>
-          <ul class="counts"><li><b>30</b> queries</li><li><b>6</b> of 7 CQs answered</li><li><b>15,581</b> triples in GraphDB</li></ul>
+          <p>The competency questions CQ1 to CQ6 as SPARQL, run on the ontology, the school data and the duplex graph, each in its own named graph; and one update that links a luminaire made by hand to a room from the IFC model. CQ7 is answered in Lecture 9, below.</p>
+          <ul class="counts"><li><b>30</b> queries</li><li><b>7</b> of 7 CQs answered</li><li><b>15,668</b> triples in GraphDB</li></ul>
           <div class="links"><a class="btn" href="https://github.com/RichZele/cpo/tree/main/queries">README</a><a class="btn ghost" href="https://github.com/RichZele/cpo/tree/main/graphdb">GraphDB files</a></div>
           <div class="formats"><a class="fmt" href="queries/cpo-sparql-queries.rq" download>SPARQL</a></div>
         </div>
@@ -327,8 +327,8 @@ footer p { margin: 0 0 6px; }
         <div class="card-body">
           <p class="eyebrow">Lectures 7 and 8 · cycle step 3</p>
           <h3>Shapes</h3>
-          <p>The level of information need for classroom lighting (ISO 7817-1) as SHACL shapes, one property shape per row. Validated with pySHACL: three violations on the duplex rooms, fixed at the source, and then the graph conforms.</p>
-          <ul class="counts"><li><b>2</b> node shapes</li><li><b>6</b> LOIN rows</li><li><b>3</b> violations, then <b>0</b></li></ul>
+          <p>The level of information need for classroom lighting (ISO 7817-1) as SHACL shapes: one property shape per row, and two more that check the units, lumen and watt. Validated with pySHACL: three violations on the duplex rooms, fixed at the source, and then the graph conforms.</p>
+          <ul class="counts"><li><b>6</b> LOIN rows</li><li><b>8</b> property shapes</li><li><b>3</b> violations, then <b>0</b></li></ul>
           <div class="links"><a class="btn" href="https://github.com/RichZele/cpo/tree/main/shapes">LOIN and report</a><a class="btn ghost" href="https://colab.research.google.com/github/RichZele/cpo/blob/main/notebooks/cpo-lecture8-shacl.ipynb">Open the notebook in Colab</a></div>
           <div class="formats"><a class="fmt" href="shapes/cpo-lighting-shapes.ttl" download>Shapes, Turtle</a><a class="fmt" href="loin/cpo-loin-classroom-lighting.xlsx" download>LOIN, Excel</a><a class="fmt" href="notebooks/cpo-lecture8-shacl.ipynb" download>Notebook</a></div>
         </div>
@@ -341,6 +341,35 @@ footer p { margin: 0 0 6px; }
           <ul class="counts"><li><b>2</b> rules</li><li><b>2</b> high-efficacy types</li><li><b>23</b> high-efficacy luminaires</li></ul>
           <div class="links"><a class="btn" href="https://github.com/RichZele/cpo/tree/main/rules">README</a><a class="btn ghost" href="https://colab.research.google.com/github/RichZele/cpo/blob/main/notebooks/cpo-lecture8-rules.ipynb">Open the notebook in Colab</a></div>
           <div class="formats"><a class="fmt" href="rules/cpo-rules.ttl" download>Rules, Turtle</a><a class="fmt" href="queries/cpo-below-minimum-efficacy.rq" download>Query</a><a class="fmt" href="shapes/cpo-efficacy-sparql-shape.ttl" download>Constraint</a><a class="fmt" href="shapes/cpo-derive-type-rule.ttl" download>SHACL rule</a><a class="fmt" href="notebooks/cpo-lecture8-rules.ipynb" download>Notebook</a></div>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-body">
+          <p class="eyebrow">Lecture 9 · cycle step 5 · CQ7</p>
+          <h3>Compute</h3>
+          <p>The lumen method as a SPARQL rule: the flux of the luminaires in each classroom, summed and compared with the 500&nbsp;lx of EN&nbsp;12464-1, written with its status into a results graph. Two more queries look for a fix: another luminaire type, or more luminaires.</p>
+          <ul class="counts"><li><b>4</b> classrooms</li><li><b>3</b> below 500&nbsp;lx</li><li>A102: <b>491</b>&nbsp;lx</li></ul>
+          <div class="links"><a class="btn" href="https://github.com/RichZele/cpo/tree/main/queries">README</a><a class="btn ghost" href="https://colab.research.google.com/github/RichZele/cpo/blob/main/notebooks/cpo-lecture9-deliver.ipynb">Open the notebook in Colab</a></div>
+          <div class="formats"><a class="fmt" href="queries/cpo-deliver-queries.rq" download>Rule and queries</a><a class="fmt" href="data/cpo-duplex-lighting.ttl" download>Duplex luminaires</a><a class="fmt" href="notebooks/cpo-lecture9-deliver.ipynb" download>Notebook</a></div>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-body">
+          <p class="eyebrow">Lecture 9 · cycle step 6</p>
+          <h3>Back to Revit</h3>
+          <p>A Dynamo graph brings everything in GraphDB into Revit, one row per element with an IFC GlobalId; you pick a column and do your own analysis with ordinary Dynamo nodes. The designer changes the luminaire type in A102, the checks run again, and A102 passes with 539&nbsp;lx.</p>
+          <ul class="counts"><li><b>295</b> things</li><li><b>318</b> columns</li><li><b>232</b> matched in Revit</li></ul>
+          <div class="links"><a class="btn" href="https://github.com/RichZele/cpo/tree/main/dynamo">README</a></div>
+          <div class="formats"><a class="fmt" href="dynamo/cpo-graphdb-to-revit-everything.dyn" download>Dynamo graph</a><a class="fmt" href="dynamo/cpo-graphdb-get-everything.py" download>Step 1, Python</a><a class="fmt" href="dynamo/cpo-graphdb-pick.py" download>Step 2, Python</a></div>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-body">
+          <p class="eyebrow">Lectures 4 to 9 · the report</p>
+          <h3>The paper</h3>
+          <p>The worked example written as a journal paper with the course's report template: the use case, the literature review, the method, the ontology, and the six steps of the information delivery cycle, with the discussion and the conclusions.</p>
+          <ul class="counts"><li><b>6</b> cycle steps</li><li>body under <b>8,000</b> words</li></ul>
+          <div class="links"><a class="btn" href="paper/cpo-paper.pdf">Read the paper</a></div>
         </div>
       </article>
       </div>
