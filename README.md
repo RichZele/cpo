@@ -23,9 +23,9 @@ An OWL ontology of building projects, their phases, the products installed in th
 
 ABID-Mo starts from a use case: lighting in a school building project (Lecture 4a).
 
-**Process map in BPMN 2.0.** Five roles as lanes in one pool; tasks, a start and an end event and an exclusive gateway joined by sequence flows; the six pieces of information exchanged as data objects; the phases as groups; and the pain point, the late manual check of illuminance, as a text annotation.
+**Process map in BPMN 2.0, today and with the knowledge graph.** Two pools with the same five roles as lanes. Today (top): tasks, a start and an end event and an exclusive gateway joined by sequence flows; the six pieces of information exchanged as data objects; and the pain point, the late manual check of illuminance, as a text annotation. With the CPO knowledge graph (bottom): a lane of automated service tasks that convert, load, validate, compute and return the results to Revit on every IFC export, with two loops back, one for the data and one for the design. The phases are groups across both pools.
 
-![CPO process map in BPMN 2.0: from the brief by the client to the as-built data received by the facility manager](process-model/cpo-process-map.png)
+![CPO process map in BPMN 2.0: today (top) and with the CPO knowledge graph (bottom), from the brief by the client to the as-built data received by the facility manager](process-model/cpo-process-map.png)
 
 **System architecture.** Who provides the data, its source and format, each step that turns it into RDF with its tool, GraphDB, and what uses it.
 
@@ -35,7 +35,7 @@ ABID-Mo starts from a use case: lighting in a school building project (Lecture 4
 
 | Folder | What is in it |
 |---|---|
-| `process-model/` | The use case as a process map in BPMN 2.0 (`cpo-process-map.drawio` and `.png`): five roles as lanes in one pool; tasks, a start and an end event and an exclusive gateway joined by sequence flows; the six pieces of information exchanged as data objects with data associations; the phases as groups; and the pain point as a text annotation. |
+| `process-model/` | The use case as a process map in BPMN 2.0 (`cpo-process-map.drawio` and `.png`, Figure 2 of the paper), in two pools. **Today (as-is):** five roles as lanes; tasks, a start and an end event and an exclusive gateway joined by sequence flows; the six pieces of information exchanged as data objects; and the pain point as a text annotation, a manual and late check. **With the CPO knowledge graph (to-be):** the same lanes plus a lane *Knowledge graph (GraphDB), automated*, whose service tasks convert the IFC export, load it with the product data and requirements, validate it against the level of information need, compute the illuminance per room and return the results to Revit; two loops go back, to fix the data at source and to select other luminaires; the GraphDB data store; and a note on the gap of the worked example, the luminaires missing from the IFC export. The phases are groups across both pools; purple marks what is new or changed. The earlier one-pool map is kept as `cpo-process-map_as-is-only.drawio` and `.png`. |
 | `architecture/` | The system architecture (`cpo-architecture.drawio` and `.png`): who provides the data, its source and format, each step that turns it into RDF with its tool, GraphDB, and what uses it. |
 | `ontology/` | The composed ontology and the three modules. `bot.ttl` is the reduced copy of BOT 0.3.2 used in the course, and `catalog-v001.xml` maps each import to its local file, so that Protégé opens `cpo.ttl` with the files in this folder. Also `cpo-merged.ttl`, the merged ontology: the modules, the composed ontology and the reduced BOT in one file, with no imports, handy for tools that do not follow imports. |
 | `diagrams/` | The schema diagrams in Graffoo: the composed ontology (step 7, the modules side by side; step 8, with the spanning axioms), the project module (classes; data and definitions), the product module and the requirement module. Each `.drawio` file is the source, to open and edit in [draw.io](https://app.diagrams.net); each `.png` is an export of one of its pages. |
