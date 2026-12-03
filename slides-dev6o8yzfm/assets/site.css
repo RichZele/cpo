@@ -106,3 +106,7 @@ body.debug .tl span { color: rgba(230, 0, 0, .8); }
 .tl span.b { font-weight: 700; }
 .tl br { user-select: text; }
 .card .series { margin: -6px 14px 12px; font-size: 13px; color: var(--muted); }
+.hero .author { color: var(--text); font-weight: 700; }
+.hero .links { margin: 0 0 16px; padding-left: 20px; color: var(--muted); max-width: 80ch; }
+.hero .links li { margin: 4px 0; }
+.hero .links a { font-weight: 700; }
