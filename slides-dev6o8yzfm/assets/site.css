@@ -110,3 +110,10 @@ body.debug .tl span { color: rgba(230, 0, 0, .8); }
 .hero .links { margin: 0 0 16px; padding-left: 20px; color: var(--muted); max-width: 80ch; }
 .hero .links li { margin: 4px 0; }
 .hero .links a { font-weight: 700; }
+/* an image that still failed after the automatic retries */
+.img-failed { cursor: pointer; }
+.stage.img-failed::after, .card.img-failed::before { content: "Image did not load \2014  click to try again"; position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center; background: var(--tint); color: var(--pd); font-weight: 700; z-index: 2; }
+.card { position: relative; }
+.card.img-failed::before { bottom: auto; aspect-ratio: 16 / 9; }
+.stage img[alt] { color: transparent; }

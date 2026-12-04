@@ -1,22 +1,38 @@
 (() => {
   'use strict';
-  // ---- images: if one fails to load (GitHub Pages sometimes answers 503), try again up to 6 times
+  // ---- images: if one fails to load (GitHub Pages sometimes answers 503), try again up to 6 times;
+  // after that, show "click to try again" on it instead of a blank box
+  const clean = (img) => img.getAttribute('src').replace(/[?&]r=\d+$/, '');
   const retryImg = (img) => {
     const n = +(img.dataset.retry || 0);
-    if (n >= 6) return;
+    const box = img.closest('.stage, .card');
+    if (n >= 6) { if (box) box.classList.add('img-failed'); return; }
     img.dataset.retry = String(n + 1);
-    const base = img.getAttribute('src').replace(/[?&]r=\d+$/, '');
+    const base = clean(img);
     setTimeout(() => { img.src = base + (base.includes('?') ? '&' : '?') + 'r=' + (n + 1); }, 700 * 2 ** n);
   };
+  const again = (img) => {
+    const box = img.closest('.stage, .card');
+    if (box) box.classList.remove('img-failed');
+    img.dataset.retry = '0'; img.loading = 'eager';
+    img.src = clean(img) + '?r=' + Date.now();
+  };
   document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement) retryImg(e.target); }, true);
-  // images that failed before this script ran, or while offline
-  const recheck = () => document.querySelectorAll('img').forEach((img) => {
-    if (img.complete && img.naturalWidth === 0 && img.getAttribute('loading') !== 'lazy') { img.dataset.retry = '0'; retryImg(img); }
-  });
-  window.addEventListener('load', recheck);
-  window.addEventListener('online', () => document.querySelectorAll('img').forEach((img) => {
-    if (img.complete && img.naturalWidth === 0) { img.dataset.retry = '0'; retryImg(img); }
-  }));
+  document.addEventListener('load', (e) => {
+    const box = e.target instanceof HTMLImageElement && e.target.closest('.stage, .card');
+    if (box) box.classList.remove('img-failed');
+  }, true);
+  document.addEventListener('click', (e) => {
+    const box = e.target.closest('.img-failed');
+    if (!box) return;
+    e.preventDefault();
+    const img = box.querySelector('img');
+    if (img) again(img);
+  }, true);
+  // images that failed before this script ran, or while the connection was down
+  const broken = () => [...document.querySelectorAll('img')].filter((img) => img.complete && img.naturalWidth === 0 && img.getAttribute('src'));
+  window.addEventListener('load', () => broken().forEach((img) => { if (!img.dataset.retry) retryImg(img); }));
+  window.addEventListener('online', () => broken().forEach(again));
 
   const input = document.getElementById('gfind'), box = document.getElementById('ghits');
   const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
