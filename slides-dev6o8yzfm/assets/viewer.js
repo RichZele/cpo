@@ -1,5 +1,23 @@
 (() => {
   'use strict';
+  // ---- images: if one fails to load (GitHub Pages sometimes answers 503), try again up to 6 times
+  const retryImg = (img) => {
+    const n = +(img.dataset.retry || 0);
+    if (n >= 6) return;
+    img.dataset.retry = String(n + 1);
+    const base = img.getAttribute('src').replace(/[?&]r=\d+$/, '');
+    setTimeout(() => { img.src = base + (base.includes('?') ? '&' : '?') + 'r=' + (n + 1); }, 700 * 2 ** n);
+  };
+  document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement) retryImg(e.target); }, true);
+  // images that failed before this script ran, or while offline
+  const recheck = () => document.querySelectorAll('img').forEach((img) => {
+    if (img.complete && img.naturalWidth === 0 && img.getAttribute('loading') !== 'lazy') { img.dataset.retry = '0'; retryImg(img); }
+  });
+  window.addEventListener('load', recheck);
+  window.addEventListener('online', () => document.querySelectorAll('img').forEach((img) => {
+    if (img.complete && img.naturalWidth === 0) { img.dataset.retry = '0'; retryImg(img); }
+  }));
+
   const body = document.body;
   const slides = [...document.querySelectorAll('.slide')];
   const N = slides.length;
